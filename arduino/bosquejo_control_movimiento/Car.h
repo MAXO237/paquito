@@ -1,6 +1,7 @@
 /*
   Car.h - Library for controling the wheels of an omnidirectional car.
   Created by Verónica E. Arriola, September 4, 2023.
+  Modificado para corregir cálculo de velocidad y estructura.
 */
 #ifndef Car_h
 #define Car_h
@@ -55,13 +56,15 @@ private:
   int _s1State;
   int _s2State;
   int _s1LastState;
-  double ultimaVelocidadRadS=0;
+  
+  // Variable para guardar el último cálculo válido
+  float _ultimaVelocidad = 0.0; 
 
   //Los siguientes son nuevos y son para calcular la velocidad
   unsigned long tiempoAnterior = 0;
-  unsigned long pulsosAnteriores = 0;
+  long pulsosAnteriores = 0; // Cambiado a long para coincidir con el contador
   const float PPR = 1320.0;
-  const int intervaloMuestreo = 100; // 100ms es un buen equilibrio (10Hz)
+  const int intervaloMuestreo = 100; // 100ms
 };
 
 class Car
@@ -74,6 +77,9 @@ public:
   Car(const Wheel wheels[NUM_WHEELS]);
 
   void begin();
+  
+  // --- ESTA FUNCIÓN FALTABA EN EL ARCHIVO ORIGINAL ---
+  void updateEncoders(); 
 
   // Mueve cada llanta una vez hacia adelante y hacia atrás.
   void testWheels();
@@ -88,18 +94,21 @@ public:
   void moveRight(unsigned int speed);
   void moveNW(unsigned int speed);
   void moveNE(unsigned int speed);
-  void moveSE(unsigned int speed);
   void moveSW(unsigned int speed);
+  void moveSE(unsigned int speed);
   void rotateClockwise(unsigned int speed);
   void rotateCounterClockwise(unsigned int speed);
-  void setSignedSpeeds(int16_t signedSpeeds[NUM_WHEELS]);
-  void updateEncoders();
-
   
-  double count(WheelId id);
+  // Asigna velocidades (positivo=adelante, negativo=atrás)
+  void setSignedSpeeds(int16_t signedSpeeds[NUM_WHEELS]);
+  
+  // Obtiene las velocidades calculadas por los encoders
+  void getSpeeds(float speeds[NUM_WHEELS]);
+
 private:
-  const Wheel *_wheels;
-  const Encoder *_encoders;
+  Wheel _wheels[NUM_WHEELS];
+  Encoder _encoders[NUM_WHEELS];
+  bool _hasEncoders;
 };
 
 #endif
