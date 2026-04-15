@@ -31,6 +31,7 @@ setup(
     entry_points={
         'console_scripts': [
             'ps_control_node = control_paquito.ps_control_node:main',
+            'mecanum_odom_node = control_paquito.mecanum_odom_node:main', # Nueva linea
         ],
     },
 )

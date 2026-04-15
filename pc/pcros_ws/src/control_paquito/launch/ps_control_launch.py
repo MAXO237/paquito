@@ -30,6 +30,18 @@ def generate_launch_description():
             executable='viewer_node',
             name='viewer_node',
             output='screen',
+        ),
+
+        # NUEVO: Nodo de Odometría Mecanum
+        Node(
+            package='control_paquito',
+            executable='mecanum_odom_node',
+            name='mecanum_odom_node',
+            output='screen',
+            parameters=[{
+                'lx': 0.10, # Puedes mover estos parámetros a un YAML después
+                'ly': 0.15
+            }]
         )
     ])
 

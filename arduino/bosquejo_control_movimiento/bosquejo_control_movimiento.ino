@@ -60,7 +60,7 @@ Car paquito(WHEELS, ENCODERS);
 
 
 // Frenar a paquito si no recibe nuevos comandos
-const int16_t MAX_PWM = 255;
+const int16_t MAX_PWM = 40;
 const int MAX_SPEED = 150;
 const int MIN_SPEED = 50;
 
@@ -389,7 +389,7 @@ void loop() {
 
   // 3. === IMPRESIÓN DE ENCODERS EN EL MONITOR SERIAL DE PC ===
   // Imprimimos cada medio segundo (500 ms)
-  if (millis() - lastEncoderTime >= 500) {
+  if (millis() - lastEncoderTime >= 100) {
     lastEncoderTime = millis();
     
     Serial.println("====== ENCODERS ======");
@@ -417,17 +417,22 @@ void loop() {
   if (millis() - lastSpeedTime >= 200) {
     lastSpeedTime = millis();
     
-    Serial.println("====== VELOCIDADES ======");
-    Serial.print("FL: "); Serial.println(paquito.getVelocidad(FL));
-    Serial.print("FR: "); Serial.println(paquito.getVelocidad(FR));
-    Serial.print("BL: "); Serial.println(paquito.getVelocidad(BL));
-    Serial.print("BR: "); Serial.println(paquito.getVelocidad(BR));
-    Serial.println("======================");
+    // Serial.println("====== VELOCIDADES ======");
+    // Serial.print("FL: "); Serial.println(paquito.getVelocidad(FL));
+    // Serial.print("FR: "); Serial.println(paquito.getVelocidad(FR));
+    // Serial.print("BL: "); Serial.println(paquito.getVelocidad(BL));
+    // Serial.print("BR: "); Serial.println(paquito.getVelocidad(BR));
+    // Serial.println("======================");
 
-    Serial1.print(paquito.getVelocidad(FL)); Serial1.print(",");
-    Serial1.print(paquito.getVelocidad(FR)); Serial1.print(",");
-    Serial1.print(paquito.getVelocidad(BL)); Serial1.print(",");
-    Serial1.print(paquito.getVelocidad(BR)); Serial1.println();
+    // Serial1.print(paquito.getVelocidad(FL)); Serial1.print(",");
+    // Serial1.print(paquito.getVelocidad(FR)); Serial1.print(",");
+    // Serial1.print(paquito.getVelocidad(BL)); Serial1.print(",");
+    // Serial1.print(paquito.getVelocidad(BR)); Serial1.println();
+
+    Serial1.print(-1*paquito.count(FL)); Serial1.print(",");
+    Serial1.print(paquito.count(FR)); Serial1.print(",");
+    Serial1.print(-1*paquito.count(BL)); Serial1.print(",");
+    Serial1.print(paquito.count(BR)); Serial1.println();
   }
 
 

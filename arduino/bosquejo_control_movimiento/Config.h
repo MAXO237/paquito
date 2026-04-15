@@ -5,7 +5,7 @@
 // ========================== CAMBIAR ENTRE PACO Y Paquito ====================================
 // ============================================================================================
 // Si quieres usar a Paquito, comenta la siguiente línea; si quieres usar a PACO, descoméntala.
-//#define USAR_ROBOT_PACO
+#define USAR_ROBOT_PACO
 // ============================================================================================
 
 #endif

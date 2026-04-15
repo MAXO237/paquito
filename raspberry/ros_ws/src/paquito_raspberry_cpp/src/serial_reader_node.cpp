@@ -6,18 +6,23 @@
 #include <string>
 #include <sstream>
 #include <vector>
+#include <cmath> // Necesario para M_PI
 
 class ArduinoSerialReader : public rclcpp::Node {
 public:
-    ArduinoSerialReader() : Node("arduino_serial_reader"), serial_port_(-1) {
+    ArduinoSerialReader() : Node("arduino_serial_reader"), serial_port_(-1), first_read_(true) {
         
+        // =====================================================================
+        // PARÁMETROS DEL ROBOT (Modifica estos valores según tu hardware)
+        // =====================================================================
+        ppr_ = 341.2;              // Pulsos Por Revolución (vuelta completa)
+        wheel_radius_ = 0.033;     // Radio de la rueda EN METROS (ej. 33mm = 0.033m)
+        // =====================================================================
+
         // Inicializar el publicador
-        // Publicaremos en el tópico "wheel_velocities2" con un tamaño de cola de 10
         publisher_ = this->create_publisher<std_msgs::msg::Float32MultiArray>("wheel_velocities2", 10);
 
         // Configuración del puerto serial
-        // En Raspberry Pi 4, los pines físicos RX/TX principales suelen estar en /dev/serial0
-        // Tener habilitado el hardware serial en raspi-config
         std::string port_name = "/dev/serial0"; 
         
         serial_port_ = open(port_name.c_str(), O_RDWR | O_NOCTTY | O_NDELAY);
@@ -37,33 +42,30 @@ public:
         cfsetispeed(&tty, B115200);
         cfsetospeed(&tty, B115200);
 
-        // Configuración estándar: 8N1 (8 bits de datos, sin paridad, 1 bit de parada)
+        // Configuración estándar: 8N1
         tty.c_cflag &= ~PARENB;
         tty.c_cflag &= ~CSTOPB;
         tty.c_cflag &= ~CSIZE;
         tty.c_cflag |= CS8;
-        tty.c_cflag |= CREAD | CLOCAL; // Habilitar lectura, ignorar líneas de control de módem
+        tty.c_cflag |= CREAD | CLOCAL; 
         
-        // Modo crudo (raw mode) para leer los bytes tal cual llegan
+        // Modo crudo (raw mode)
         tty.c_lflag &= ~(ICANON | ECHO | ECHOE | ISIG); 
-        tty.c_iflag &= ~(IXON | IXOFF | IXANY); // Apagar control de flujo por software
-        tty.c_iflag &= ~(IGNBRK | BRKINT | PARMRK | ISTRIP | INLCR | IGNCR | ICRNL); // Deshabilitar manejo especial de bytes
-        tty.c_oflag &= ~OPOST; // Salida cruda
+        tty.c_iflag &= ~(IXON | IXOFF | IXANY); 
+        tty.c_iflag &= ~(IGNBRK | BRKINT | PARMRK | ISTRIP | INLCR | IGNCR | ICRNL); 
+        tty.c_oflag &= ~OPOST; 
         
         if (tcsetattr(serial_port_, TCSANOW, &tty) != 0) {
             RCLCPP_ERROR(this->get_logger(), "Error aplicando configuración al puerto serial.");
             return;
         }
 
-        // Crear el timer de lectura
-        // Dado que el Arduino envía datos cada 500ms, leer a 100Hz (10ms) es suficientemente rápido
-        // para vaciar el buffer sin causar cuellos de botella.
         timer_ = this->create_wall_timer(
             std::chrono::milliseconds(10),
             std::bind(&ArduinoSerialReader::read_serial_data, this)
         );
 
-        RCLCPP_INFO(this->get_logger(), "Nodo iniciado. Escuchando en %s a 115200 baudios. Publicando en '/wheel_velocities2'", port_name.c_str());
+        RCLCPP_INFO(this->get_logger(), "Nodo iniciado. Escuchando contadores en %s a 115200 baudios. Publicando vel (m/s) en '/wheel_velocities2'", port_name.c_str());
     }
 
     ~ArduinoSerialReader() {
@@ -78,32 +80,34 @@ private:
     rclcpp::TimerBase::SharedPtr timer_;
     rclcpp::Publisher<std_msgs::msg::Float32MultiArray>::SharedPtr publisher_;
 
+    // Variables de configuración mecánica
+    double ppr_; 
+    double wheel_radius_;
+
+    // Variables de estado para calcular la velocidad
+    bool first_read_;
+    rclcpp::Time prev_time_;
+    std::vector<long long> prev_counts_ = {0, 0, 0, 0};
+
     void read_serial_data() {
         if (serial_port_ < 0) return;
 
         char read_buf[256];
-        // Leer datos de forma no bloqueante
         int bytes_read = read(serial_port_, &read_buf, sizeof(read_buf));
 
         if (bytes_read > 0) {
-            // Añadir lo leído al buffer acumulativo
             buffer_.append(read_buf, bytes_read);
             
             size_t pos = 0;
-            // Buscar el carácter de salto de línea '\n' que indica el fin del mensaje de Arduino
             while ((pos = buffer_.find('\n')) != std::string::npos) {
-                // Extraer la línea (sin el salto de línea)
                 std::string line = buffer_.substr(0, pos);
                 
-                // Limpiar posibles retornos de carro '\r' (común en Serial.println de Arduino)
                 if (!line.empty() && line.back() == '\r') {
                     line.pop_back();
                 }
 
-                // Borrar la línea procesada del buffer
                 buffer_.erase(0, pos + 1);
                 
-                // Procesar la línea si no está vacía
                 if (!line.empty()) {
                     process_and_publish(line);
                 }
@@ -112,40 +116,64 @@ private:
     }
 
     void process_and_publish(const std::string& line) {
-        // La línea esperada es "valFL,valFR,valBL,valBR" (ej: "13,14,14,13" o "13.5,14.2,-14.0,13.1")
-        
-        std::vector<float> velocities;
+        std::vector<long long> current_counts;
         std::stringstream ss(line);
         std::string token;
 
-        // Separar la cadena por comas
         while (std::getline(ss, token, ',')) {
             try {
-                // Convertir cada fragmento a número flotante y añadirlo al vector
-                velocities.push_back(std::stof(token));
+                current_counts.push_back(std::stoll(token));
             } catch (const std::invalid_argument& e) {
-                RCLCPP_WARN(this->get_logger(), "Dato basura recibido: no se pudo convertir a float '%s'", token.c_str());
-                return; // Si hay basura, ignoramos toda la línea para evitar publicar datos incompletos
+                RCLCPP_WARN(this->get_logger(), "Dato basura recibido: no se pudo convertir a int '%s'", token.c_str());
+                return; 
             } catch (const std::out_of_range& e) {
                 RCLCPP_WARN(this->get_logger(), "Dato fuera de rango: '%s'", token.c_str());
                 return;
             }
         }
 
-        // Verificar que recibimos exactamente 4 valores
-        if (velocities.size() == 4) {
-            // Crear el mensaje y asignar los datos
+        if (current_counts.size() == 4) {
+            rclcpp::Time current_time = this->now();
+
+            if (first_read_) {
+                prev_counts_ = current_counts;
+                prev_time_ = current_time;
+                first_read_ = false;
+                return; 
+            }
+
+            double delta_time_sec = (current_time - prev_time_).seconds();
+
+            if (delta_time_sec <= 0.0) return;
+
+            std::vector<float> velocities(4, 0.0);
+
+            // Calcular la velocidad para cada motor en m/s
+            for (size_t i = 0; i < 4; ++i) {
+                long long delta_pulsos = current_counts[i] - prev_counts_[i];
+                
+                // 1. (delta_pulsos / ppr_) = Vueltas
+                // 2. Vueltas * 2 * PI = Radianes
+                // 3. Radianes * wheel_radius_ = Distancia en metros
+                // 4. Distancia / delta_time_sec = Velocidad en m/s
+                double vel_m_s = (static_cast<double>(delta_pulsos) / ppr_) * 2.0 * M_PI * wheel_radius_ / delta_time_sec;
+                
+                velocities[i] = static_cast<float>(vel_m_s);
+                
+                prev_counts_[i] = current_counts[i];
+            }
+
+            prev_time_ = current_time;
+
             auto msg = std_msgs::msg::Float32MultiArray();
             msg.data = velocities;
-
-            // Publicar el mensaje
             publisher_->publish(msg);
 
-            // Debug (Puedes comentar esto más adelante para no llenar la terminal)
-            RCLCPP_INFO(this->get_logger(), "Publicado: [FL: %.2f, FR: %.2f, BL: %.2f, BR: %.2f]", 
+            // Debug actualizado a m/s
+            RCLCPP_INFO(this->get_logger(), "Vel (m/s) -> [FL: %.3f, FR: %.3f, BL: %.3f, BR: %.3f]", 
                         velocities[0], velocities[1], velocities[2], velocities[3]);
         } else {
-             RCLCPP_WARN(this->get_logger(), "Trama incompleta/incorrecta. Se esperaban 4 valores, se recibieron %zu. Línea original: '%s'", velocities.size(), line.c_str());
+             RCLCPP_WARN(this->get_logger(), "Trama incompleta. Se esperaban 4 valores, se recibieron %zu. Línea: '%s'", current_counts.size(), line.c_str());
         }
     }
 };
