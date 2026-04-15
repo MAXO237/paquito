@@ -365,17 +365,45 @@ void Car::rotateCounterClockwise(unsigned int speed)
 }
 
 #ifdef USAR_ROBOT_PACO
+// void Car::setSignedSpeeds(int16_t signedSpeeds[NUM_WHEELS])
+// {
+//     // --- FIX DE ROTACIÓN INVERTIDA ---
+//     // Intercambiar las diagonales invierte el sentido de giro
+//     // sin afectar el avance (X) ni el movimiento de cangrejo (Y).
+//     int16_t fixedSpeeds[NUM_WHEELS];
+//     fixedSpeeds[FL] = signedSpeeds[BR]; // Cruzamos Diagonal 1
+//     fixedSpeeds[BR] = signedSpeeds[FL];
+    
+//     fixedSpeeds[FR] = signedSpeeds[BL]; // Cruzamos Diagonal 2
+//     fixedSpeeds[BL] = signedSpeeds[FR];
+
+//     for(int i = 0; i < NUM_WHEELS; i++)
+//     {
+//         int16_t speed = fixedSpeeds[i];
+//         if (speed > 0) {
+//             _wheels[i].moveForward(constrain(speed, 0, 255));
+//         } else if (speed < 0) {
+//             _wheels[i].moveBackward(constrain(-1 * speed, 0, 255));
+//         } else {
+//             _wheels[i].stop();
+//         }
+//     }
+// }
+
+//ESTA FUNCION CORRIGE EL MOVIMIENTO DE CANGREJO SIN AFECTAR LO DEMAS MOVIMIENTOS
 void Car::setSignedSpeeds(int16_t signedSpeeds[NUM_WHEELS])
 {
-    // --- FIX DE ROTACIÓN INVERTIDA ---
-    // Intercambiar las diagonales invierte el sentido de giro
-    // sin afectar el avance (X) ni el movimiento de cangrejo (Y).
-    int16_t fixedSpeeds[NUM_WHEELS];
-    fixedSpeeds[FL] = signedSpeeds[BR]; // Cruzamos Diagonal 1
-    fixedSpeeds[BR] = signedSpeeds[FL];
+    // --- FIX DE ROTACIÓN Y CANGREJO INVERTIDOS ---
+    // Intercambiar el lado izquierdo con el derecho (FL<->FR y BL<->BR)
+    // invierte tanto el sentido de giro como el movimiento lateral (Y),
+    // resolviendo el cangrejo invertido sin descomponer el avance ni la rotación.
     
-    fixedSpeeds[FR] = signedSpeeds[BL]; // Cruzamos Diagonal 2
-    fixedSpeeds[BL] = signedSpeeds[FR];
+    int16_t fixedSpeeds[NUM_WHEELS];
+    fixedSpeeds[FL] = signedSpeeds[FR]; // Cambiamos Izquierda por Derecha (Frontales)
+    fixedSpeeds[FR] = signedSpeeds[FL];
+    
+    fixedSpeeds[BL] = signedSpeeds[BR]; // Cambiamos Izquierda por Derecha (Traseras)
+    fixedSpeeds[BR] = signedSpeeds[BL];
 
     for(int i = 0; i < NUM_WHEELS; i++)
     {
@@ -389,6 +417,7 @@ void Car::setSignedSpeeds(int16_t signedSpeeds[NUM_WHEELS])
         }
     }
 }
+
 #else
 void Car::setSignedSpeeds(int16_t signedSpeeds[NUM_WHEELS])
 {
